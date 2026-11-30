@@ -5,6 +5,8 @@ module spi_master (
     input start,
     input [7:0] tx_data,
     input miso,
+    input cpol,
+    input cpha,
     input [15:0] divider,
     output reg sclk,
     output reg cs,
@@ -17,6 +19,8 @@ module spi_master (
     reg [7:0] rx_shift;
     reg [3:0] bit_count;
     reg [15:0] clock_count;
+    reg cpol_latched;
+    reg cpha_latched;
 
     always @(posedge clk or posedge rst) begin
         if (rst) begin
@@ -28,6 +32,8 @@ module spi_master (
             rx_shift <= 0;
             bit_count <= 0;
             clock_count <= 0;
+            cpol_latched <= 0;
+            cpha_latched <= 0;
             busy <= 0;
             done <= 0;
         end else begin
@@ -38,31 +44,53 @@ module spi_master (
                 rx_shift <= 0;
                 bit_count <= 0;
                 clock_count <= 0;
-                sclk <= 0;
+                cpol_latched <= cpol;
+                cpha_latched <= cpha;
+                sclk <= cpol;
                 cs <= 0;
-                mosi <= tx_data[7];
+                mosi <= cpha ? 1'b0 : tx_data[7];
                 busy <= 1;
             end else if (busy) begin
                 if (clock_count >= divider - 1) begin
                     clock_count <= 0;
                     sclk <= ~sclk;
 
-                    if (!sclk) begin
-                        rx_shift <= {rx_shift[6:0], miso};
-                    end else begin
-                        if (bit_count == 7) begin
-                            rx_data <= rx_shift;
-                            cs <= 1;
-                            sclk <= 0;
-                            busy <= 0;
-                            done <= 1;
-                        end else begin
-                            bit_count <= bit_count + 1;
+                    if (sclk == cpol_latched) begin
+                        if (cpha_latched) begin
+                            mosi <= tx_shift[7];
                             tx_shift <= {tx_shift[6:0], 1'b0};
-                            mosi <= tx_shift[6];
+                        end else begin
+                            rx_shift <= {rx_shift[6:0], miso};
+                        end
+                    end else begin
+                        if (cpha_latched) begin
+                            rx_shift <= {rx_shift[6:0], miso};
+                            if (bit_count == 7) begin
+                                rx_data <= {rx_shift[6:0], miso};
+                                cs <= 1;
+                                sclk <= cpol_latched;
+                                busy <= 0;
+                                done <= 1;
+                            end else begin
+                                bit_count <= bit_count + 1;
+                            end
+                        end else begin
+                            if (bit_count == 7) begin
+                                rx_data <= rx_shift;
+                                cs <= 1;
+                                sclk <= cpol_latched;
+                                busy <= 0;
+                                done <= 1;
+                            end else begin
+                                bit_count <= bit_count + 1;
+                                tx_shift <= {tx_shift[6:0], 1'b0};
+                                mosi <= tx_shift[6];
+                            end
                         end
                     end
                 end else clock_count <= clock_count + 1;
+            end else begin
+                sclk <= cpol;
             end
         end
     end
@@ -85,6 +113,8 @@ module spi_bus (
     reg [7:0] tx_data;
     reg start;
     reg [15:0] divider;
+    reg cpol;
+    reg cpha;
     reg done_latched;
     wire [7:0] rx_data;
     wire busy;
@@ -95,6 +125,8 @@ module spi_bus (
             tx_data <= 0;
             start <= 0;
             divider <= 2;
+            cpol <= 0;
+            cpha <= 0;
             done_latched <= 0;
         end else begin
             start <= 0;
@@ -105,6 +137,8 @@ module spi_bus (
                     12'h000: tx_data <= wdata[7:0];
                     12'h008: begin
                         start <= wdata[0];
+                        cpol <= wdata[1];
+                        cpha <= wdata[2];
                         if (wdata[0])
                             done_latched <= 0;
                     end
@@ -122,6 +156,8 @@ module spi_bus (
         .start(start),
         .tx_data(tx_data),
         .miso(miso),
+        .cpol(cpol),
+        .cpha(cpha),
         .divider(divider),
         .sclk(sclk),
         .cs(cs),
@@ -134,5 +170,6 @@ module spi_bus (
     assign rdata = !sel ? 32'd0 :
                    offset == 12'h000 ? {24'd0, rx_data} :
                    offset == 12'h004 ? {30'd0, done_latched, busy} :
+                   offset == 12'h008 ? {29'd0, cpha, cpol, 1'b0} :
                    offset == 12'h00C ? {16'd0, divider} : 32'd0;
 endmodule

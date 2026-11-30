@@ -4,6 +4,8 @@ module spi_slave_model (
     input cs,
     input sclk,
     input mosi,
+    input cpol,
+    input cpha,
     output reg miso,
     output reg [7:0] rx_data,
     output reg rx_done
@@ -12,41 +14,61 @@ module spi_slave_model (
     reg [3:0] rx_count;
     reg [3:0] tx_count;
     reg [7:0] tx_data;
+    reg frame_active;
+    reg previous_sclk;
+    reg previous_cs;
 
-    always @(posedge sclk or posedge cs or posedge rst) begin
+    always @(posedge sclk or negedge sclk or posedge cs or negedge cs or posedge rst) begin
         if (rst) begin
             rx_shift <= 0;
             rx_data <= 0;
             rx_count <= 0;
             rx_done <= 0;
-        end else if (cs) begin
-            rx_shift <= 0;
-            rx_count <= 0;
+            tx_count <= 0;
+            miso <= 1;
+            frame_active <= 0;
+            previous_sclk <= 0;
+            previous_cs <= 1;
         end else begin
-            if (rx_count < 8) begin
-                rx_shift <= {rx_shift[6:0], mosi};
-                if (rx_count == 7) begin
-                    rx_data <= {rx_shift[6:0], mosi};
-                    rx_count <= 8;
-                    rx_done <= 1;
-                end else begin
-                    rx_count <= rx_count + 1'b1;
+            if (sclk !== previous_sclk) begin
+                previous_sclk <= sclk;
+                if (frame_active) begin
+                    if (((sclk != cpol) ^ cpha) == 1'b1) begin
+                        if (rx_count < 8) begin
+                            rx_shift <= {rx_shift[6:0], mosi};
+                            if (rx_count == 7) begin
+                                rx_data <= {rx_shift[6:0], mosi};
+                                rx_count <= 8;
+                                rx_done <= 1;
+                            end else begin
+                                rx_count <= rx_count + 1'b1;
+                            end
+                        end
+                    end else if (tx_count < 8) begin
+                        miso <= tx_data[7-tx_count];
+                        tx_count <= tx_count + 1'b1;
+                    end
                 end
             end
-        end
-    end
-
-    always @(negedge cs or negedge sclk or posedge cs or posedge rst) begin
-        if (rst || cs) begin
-            miso <= 1;
-            tx_count <= 0;
-        end else begin
-            if (tx_count == 0) begin
-                miso <= tx_data[7];
-                tx_count <= 1;
-            end else if (tx_count < 8) begin
-                miso <= tx_data[7-tx_count];
-                tx_count <= tx_count + 1'b1;
+            if (cs !== previous_cs) begin
+                previous_cs <= cs;
+                if (!cs) begin
+                    frame_active <= 1;
+                    rx_shift <= 0;
+                    rx_count <= 0;
+                    rx_done <= 0;
+                    if (cpha) begin
+                        tx_count <= 0;
+                        miso <= 1;
+                    end else begin
+                        tx_count <= 1;
+                        miso <= tx_data[7];
+                    end
+                end else begin
+                    frame_active <= 0;
+                    tx_count <= 0;
+                    miso <= 1;
+                end
             end
         end
     end
@@ -59,6 +81,9 @@ module spi_slave_model (
         rx_count = 0;
         tx_count = 0;
         miso = 1;
+        frame_active = 0;
+        previous_sclk = 0;
+        previous_cs = 1;
     end
 endmodule
 
@@ -85,6 +110,8 @@ module mini_soc_tb;
 
     wire [7:0] spi_rx_data;
     wire spi_rx_done;
+    reg spi_slave_cpol;
+    reg spi_slave_cpha;
 
     integer checks;
     integer errors;
@@ -116,6 +143,8 @@ module mini_soc_tb;
         .cs(spi_cs),
         .sclk(spi_sclk),
         .mosi(spi_mosi),
+        .cpol(spi_slave_cpol),
+        .cpha(spi_slave_cpha),
         .miso(spi_miso),
         .rx_data(spi_rx_data),
         .rx_done(spi_rx_done)
@@ -171,6 +200,8 @@ module mini_soc_tb;
         re = 0;
         wdata = 0;
         gpio_in = 0;
+        spi_slave_cpol = 0;
+        spi_slave_cpha = 0;
         checks = 0;
         errors = 0;
         uart_seen = 0;
