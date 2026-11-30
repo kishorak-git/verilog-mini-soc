@@ -82,22 +82,26 @@ When enabled, the counter increments until it reaches `period - 1`, then wraps t
 
 ## UART
 
-The UART bus wrapper contains a transmit datapath, receive datapath, baud register, and sticky completion status.
+The UART bus wrapper contains transmit and receive datapaths, baud and parity configuration registers, and sticky status.
 
 | Offset | Register | Behavior |
 |---|---|---|
 | `0x0` | DATA | Writes start TX; reads return RX data |
-| `0x4` | STATUS | RX Ready, TX Done, TX Busy |
+| `0x4` | STATUS | TX Busy, TX Done, RX Ready, framing error, parity error |
 | `0x8` | Baud divider | Clocks per serial bit |
+| `0xC` | CONFIG | Bits `[1:0]`: parity mode |
 
 Status bit mapping:
 
-- Bit 3: framing error.
+- Bit 4: sticky parity error.
+- Bit 3: sticky framing error.
 - Bit 2: receive ready.
 - Bit 1: transmit done.
 - Bit 0: transmit busy.
 
-The external RX input passes through separate `rx_sync0` and `rx_sync1` sequential registers. UART FSM decisions use only `rx_sync1`. The receiver verifies a confirmed start condition, samples data near the center of each configured bit period, and validates the stop bit. Invalid stop bits discard the byte and set a sticky framing-error latch.
+CONFIG values `00`, `01`, and `10` select no parity, even parity, and odd parity; reserved value `11` behaves as no parity. TX and RX capture this setting at the start of each frame. Parity is transmitted after D7 and checked before the stop bit. A parity mismatch sets sticky status bit 4 while a valid-stop byte is still delivered; the sticky bit clears when STATUS is read.
+
+The external RX input passes through separate `rx_sync0` and `rx_sync1` sequential registers. UART FSM decisions use only `rx_sync1`. The receiver verifies a confirmed start condition, samples data near the center of each configured bit period, and validates the stop bit. Invalid stop bits discard the byte and set a sticky framing-error latch independently of parity errors.
 
 ```mermaid
 flowchart LR
@@ -107,9 +111,11 @@ flowchart LR
     FSM --> DATA[Accepted data]
     FSM --> READY[RX Ready latch]
     FSM --> FRAME[Framing Error latch]
+    FSM --> PARITY[Parity Error latch]
     RE[Explicit re strobe] --> STATUS[Status read clear]
     STATUS --> READY
     STATUS --> FRAME
+    STATUS --> PARITY
 ```
 
 Internally, `rx_ready`, `tx_done`, and the framing-error event remain completion pulses. Bus-facing latches make these statuses sticky:

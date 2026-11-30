@@ -75,6 +75,29 @@ repeat(4) @(negedge clk);
 end
 endtask
 
+task send_external_parity_byte;
+input [7:0] value;
+input [1:0] mode;
+input corrupt_parity;
+integer bit_index;
+reg parity_bit;
+begin
+parity_bit = mode == 2'b01 ? ^value : ~(^value);
+if(corrupt_parity) parity_bit = ~parity_bit;
+@(negedge clk);
+ext_rx=0;
+repeat(4) @(negedge clk);
+for(bit_index=0; bit_index<8; bit_index=bit_index+1) begin
+ext_rx=value[bit_index];
+repeat(4) @(negedge clk);
+end
+ext_rx=parity_bit;
+repeat(4) @(negedge clk);
+ext_rx=1;
+repeat(4) @(negedge clk);
+end
+endtask
+
 task send_bad_stop;
 input [7:0] value;
 integer bit_index;
@@ -99,6 +122,11 @@ $dumpvars(0, uart_tb);
 $display("========== UART TEST ==========");
 repeat(3) @(negedge clk);
 rst=0;
+
+read_reg(12'h00C);
+checks=checks+1;
+if(rdata[1:0]==2'b00) $display("PASS: UART parity mode resets to none");
+else begin errors=errors+1; $display("FAIL: UART parity mode reset value=%02h",rdata[1:0]); end
 
 write_reg(12'h008,32'd4);
 read_reg(12'h008);
@@ -208,7 +236,7 @@ repeat(300) @(negedge clk);
 sel=1; re=1; we=0; offset=12'h004;
 #1;
 checks=checks+1;
-if(rdata[3] && !rdata[2]) $display("PASS: UART bad stop sets framing error without ready");
+if(rdata[3] && !rdata[2] && !rdata[4]) $display("PASS: UART bad stop sets framing error without ready or parity error");
 else begin errors=errors+1; $display("FAIL: UART bad-stop status=%08h",rdata); end
 @(negedge clk);
 re=0;
@@ -236,6 +264,125 @@ checks=checks+1;
 if(rdata[7:0]==8'h5A) $display("PASS: UART start while busy preserves current byte");
 else begin errors=errors+1; $display("FAIL: UART start while busy corrupts byte, got %02h",rdata[7:0]); end
 read_reg(12'h004);
+
+loopback_mode=1;
+write_reg(12'h00C,32'h00000001);
+write_reg(12'h000,32'h00000053);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h53) $display("PASS: UART even parity loopback received 53");
+else begin errors=errors+1; $display("FAIL: UART even parity loopback expected 53 got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART even parity frame has no parity or framing error");
+else begin errors=errors+1; $display("FAIL: UART even parity status=%08h",rdata); end
+
+write_reg(12'h00C,32'h00000002);
+write_reg(12'h000,32'h000000A6);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'hA6) $display("PASS: UART odd parity loopback received A6");
+else begin errors=errors+1; $display("FAIL: UART odd parity loopback expected A6 got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART odd parity frame has no parity or framing error");
+else begin errors=errors+1; $display("FAIL: UART odd parity status=%08h",rdata); end
+
+loopback_mode=0;
+write_reg(12'h00C,32'h00000001);
+send_external_parity_byte(8'h96,2'b01,1'b0);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h96) $display("PASS: UART external even parity received 96");
+else begin errors=errors+1; $display("FAIL: UART external even parity expected 96 got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART external even parity accepted");
+else begin errors=errors+1; $display("FAIL: UART external even parity status=%08h",rdata); end
+
+write_reg(12'h00C,32'h00000002);
+send_external_parity_byte(8'h69,2'b10,1'b0);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h69) $display("PASS: UART external odd parity received 69");
+else begin errors=errors+1; $display("FAIL: UART external odd parity expected 69 got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART external odd parity accepted");
+else begin errors=errors+1; $display("FAIL: UART external odd parity status=%08h",rdata); end
+
+write_reg(12'h00C,32'h00000001);
+send_external_parity_byte(8'hC3,2'b01,1'b1);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'hC3) $display("PASS: UART delivers byte with incorrect parity");
+else begin errors=errors+1; $display("FAIL: UART incorrect parity expected C3 got %02h",rdata[7:0]); end
+@(negedge clk);
+sel=1; re=0; we=0; offset=12'h004;
+#1;
+checks=checks+1;
+if(rdata[4] && !rdata[3]) $display("PASS: UART parity error is independent of framing error");
+else begin errors=errors+1; $display("FAIL: UART incorrect parity status=%08h",rdata); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4]) $display("PASS: UART parity error clears after status read");
+else begin errors=errors+1; $display("FAIL: UART parity error remained set after status read"); end
+
+send_external_parity_byte(8'h3C,2'b01,1'b0);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h3C) $display("PASS: UART recovers after parity error");
+else begin errors=errors+1; $display("FAIL: UART recovery expected 3C got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART recovery frame has no sticky errors");
+else begin errors=errors+1; $display("FAIL: UART recovery status=%08h",rdata); end
+
+loopback_mode=1;
+write_reg(12'h00C,32'h00000001);
+write_reg(12'h000,32'h00000096);
+@(negedge tx);
+repeat(6) @(negedge clk);
+write_reg(12'h00C,32'h00000002);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h96) $display("PASS: UART frame retains parity configuration captured at start");
+else begin errors=errors+1; $display("FAIL: UART captured-configuration frame expected 96 got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART mid-frame configuration change does not corrupt frame");
+else begin errors=errors+1; $display("FAIL: UART mid-frame configuration status=%08h",rdata); end
+
+write_reg(12'h000,32'h00000069);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h69) $display("PASS: UART next frame uses updated odd parity configuration");
+else begin errors=errors+1; $display("FAIL: UART updated-configuration frame expected 69 got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART updated odd parity frame accepted");
+else begin errors=errors+1; $display("FAIL: UART updated odd parity status=%08h",rdata); end
+
+loopback_mode=0;
+write_reg(12'h00C,32'h00000003);
+send_external_byte(8'h5A);
+wait_ready();
+read_reg(12'h000);
+checks=checks+1;
+if(rdata[7:0]==8'h5A) $display("PASS: UART reserved parity mode behaves as no parity");
+else begin errors=errors+1; $display("FAIL: UART reserved mode expected 5A got %02h",rdata[7:0]); end
+read_reg(12'h004);
+checks=checks+1;
+if(!rdata[4] && !rdata[3]) $display("PASS: UART reserved mode generates no parity error");
+else begin errors=errors+1; $display("FAIL: UART reserved-mode status=%08h",rdata); end
 
 $display("UART CHECKS: %0d  ERRORS: %0d",checks,errors);
 if(errors==0) $display("UART TEST: ALL PASSED");

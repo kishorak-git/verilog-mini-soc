@@ -13,10 +13,10 @@ The repository's consolidated report, `simulation/results.txt`, records six suit
 | GPIO | 3 | 0 | Output register, input register, deselected output |
 | RAM | 4 | 0 | Multiple word addresses and deselected output |
 | Timer | 3 | 0 | Period register, counting, disabled behavior |
-| UART | 16 | 0 | Baud divider, loopback, receive-ready status, external RX bytes, framing error, short glitch, busy-start handling |
+| UART | 36 | 0 | Baud divider, loopback, external RX bytes, even/odd/no parity, parity and framing errors, sticky status clearing, configuration capture |
 | SPI | 7 | 0 | Divider, transfer completion, status clear, master receive, slave receive |
 | Full Mini SoC | 15 | 0 | Integrated RAM, GPIO, timer, UART, SPI, invalid-address response |
-| **Total** | **48** | **0** | **Six test suites** |
+| **Total** | **68** | **0** | **Six test suites** |
 
 ## Selected coverage details
 
@@ -42,6 +42,8 @@ The repository's consolidated report, `simulation/results.txt`, records six suit
 - Verify framing-error detection and clearing.
 - Verify a short input glitch does not create a receive event.
 - Verify a start request while busy preserves the current byte.
+- Verify even and odd parity on loopback and external frames, including a rejected parity bit with successful byte delivery.
+- Verify parity-error independence, status clearing, post-error recovery, reserved mode behavior, and configuration capture between frames.
 
 ### SPI
 - Program the divider and complete transfers.
