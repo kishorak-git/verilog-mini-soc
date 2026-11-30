@@ -117,6 +117,8 @@ module mini_soc_tb;
     integer errors;
     integer uart_seen;
     integer spi_seen;
+    integer region_index;
+    integer reset_wait;
 
     assign uart_rx = uart_tx;
 
@@ -169,7 +171,7 @@ module mini_soc_tb;
     task read_check;
         input [15:0] address;
         input [31:0] expected;
-        input [255:0] label_text;
+        input [511:0] label_text;
         begin
             @(negedge clk);
             addr = address;
@@ -186,6 +188,64 @@ module mini_soc_tb;
             end
             @(negedge clk);
             re = 0;
+        end
+    endtask
+
+    task check_decoder;
+        input [15:0] address;
+        input [4:0] expected_select;
+        input [511:0] label_text;
+        reg [4:0] actual_select;
+        begin
+            addr = address;
+            we = 0;
+            re = 0;
+            #1;
+            actual_select = {dut.sel_spi, dut.sel_uart, dut.sel_timer,
+                             dut.sel_gpio, dut.sel_ram};
+            checks = checks + 1;
+            if (actual_select === expected_select) begin
+                $display("PASS: %0s at 0x%04h selects %b",
+                         label_text, address, actual_select);
+            end else begin
+                errors = errors + 1;
+                $display("FAIL: %0s at 0x%04h Expected select=%b Actual select=%b",
+                         label_text, address, expected_select, actual_select);
+            end
+        end
+    endtask
+
+    task check_bus_read_now;
+        input [15:0] address;
+        input [31:0] expected;
+        input [511:0] label_text;
+        begin
+            addr = address;
+            we = 0;
+            re = 0;
+            #1;
+            checks = checks + 1;
+            if (rdata === expected) begin
+                $display("PASS: %0s", label_text);
+            end else begin
+                errors = errors + 1;
+                $display("FAIL: %0s Expected=%h Actual=%h",
+                         label_text, expected, rdata);
+            end
+        end
+    endtask
+
+    task record_check;
+        input condition;
+        input [511:0] label_text;
+        begin
+            checks = checks + 1;
+            if (condition) begin
+                $display("PASS: %0s", label_text);
+            end else begin
+                errors = errors + 1;
+                $display("FAIL: %0s", label_text);
+            end
         end
     endtask
 
@@ -306,6 +366,258 @@ module mini_soc_tb;
 
         $display("\n========== ADDRESS DECODER TEST ==========");
         read_check(16'h5000, 32'd0, "Invalid address returns zero");
+
+        for (region_index = 0; region_index < 16; region_index = region_index + 1) begin
+            check_decoder({region_index[3:0], 12'h000},
+                          region_index < 5 ? (5'b00001 << region_index) : 5'b00000,
+                          "high-nibble address decode");
+            if (region_index >= 5)
+                read_check({region_index[3:0], 12'h000}, 32'd0,
+                           "unmapped high-nibble read returns zero");
+        end
+
+        check_decoder(16'h0FFF, 5'b00001, "0FFF selects RAM");
+        check_decoder(16'h1000, 5'b00010, "1000 selects GPIO");
+        check_decoder(16'h1FFF, 5'b00010, "1FFF selects GPIO");
+        check_decoder(16'h2000, 5'b00100, "2000 selects Timer");
+        check_decoder(16'h2FFF, 5'b00100, "2FFF selects Timer");
+        check_decoder(16'h3000, 5'b01000, "3000 selects UART");
+        check_decoder(16'h3FFF, 5'b01000, "3FFF selects UART");
+        check_decoder(16'h4000, 5'b10000, "4000 selects SPI");
+        check_decoder(16'h4FFF, 5'b10000, "4FFF selects SPI");
+        check_decoder(16'h5000, 5'b00000, "5000 selects no peripheral");
+
+        for (region_index = 5; region_index < 16; region_index = region_index + 1)
+            write_reg({region_index[3:0], 12'h000}, 32'hDEAD0000 | region_index);
+
+        read_check(16'h0000, 32'h12345678, "unmapped writes preserve RAM");
+        read_check(16'h1000, 32'h000000A5, "unmapped writes preserve GPIO output");
+        read_check(16'h2008, 32'd5, "unmapped writes preserve Timer period");
+        read_check(16'h3008, 32'd8, "unmapped writes preserve UART divider");
+        read_check(16'h400C, 32'd2, "unmapped writes preserve SPI divider");
+
+        $display("\n========== BUS TRANSACTION TEST ==========");
+        @(negedge clk);
+        addr = 16'h0020;
+        wdata = 32'h11223344;
+        we = 1;
+        re = 0;
+        @(negedge clk);
+        addr = 16'h1000;
+        wdata = 32'h5A5AA5A5;
+        @(negedge clk);
+        addr = 16'h2008;
+        wdata = 32'd100;
+        @(negedge clk);
+        addr = 16'h3008;
+        wdata = 32'd12;
+        @(negedge clk);
+        addr = 16'h400C;
+        wdata = 32'd3;
+        @(negedge clk);
+        we = 0;
+
+        check_bus_read_now(16'h0020, 32'h11223344,
+                           "back-to-back writes isolated RAM word");
+        check_bus_read_now(16'h1000, 32'h5A5AA5A5,
+                           "back-to-back writes isolated GPIO output");
+        check_bus_read_now(16'h2008, 32'd100,
+                           "back-to-back writes isolated Timer period");
+        check_bus_read_now(16'h3008, 32'd12,
+                           "back-to-back writes isolated UART divider");
+        check_bus_read_now(16'h400C, 32'd3,
+                           "back-to-back writes isolated SPI divider");
+
+        @(negedge clk);
+        addr = 16'h1000;
+        wdata = 32'hC0FFEE11;
+        we = 1;
+        re = 0;
+        #1;
+        record_check(rdata === 32'h5A5AA5A5,
+                     "GPIO write is not visible before the active clock edge");
+        @(posedge clk);
+        #1;
+        record_check(rdata === 32'hC0FFEE11,
+                     "GPIO write becomes visible after the active clock edge");
+        @(negedge clk);
+        we = 0;
+
+        check_bus_read_now(16'h0020, 32'h11223344,
+                           "RAM read responds combinationally");
+        check_bus_read_now(16'h1000, 32'hC0FFEE11,
+                           "address change selects GPIO read without a clock");
+
+        @(negedge clk);
+        addr = 16'h1000;
+        wdata = 32'hA55A6996;
+        we = 1;
+        re = 1;
+        #1;
+        record_check(rdata === 32'hC0FFEE11,
+                     "GPIO simultaneous read/write returns old value before edge");
+        @(posedge clk);
+        #1;
+        record_check(rdata === 32'hA55A6996,
+                     "GPIO write proceeds with simultaneous read enable");
+        @(negedge clk);
+        we = 0;
+        re = 0;
+
+        @(negedge clk);
+        addr = 16'h4004;
+        wdata = 32'hFFFFFFFF;
+        we = 1;
+        re = 1;
+        #1;
+        record_check(rdata[1] === 1'b1,
+                     "SPI done is set before simultaneous STATUS read/write");
+        @(posedge clk);
+        #1;
+        record_check(rdata[1] === 1'b0,
+                     "SPI STATUS read clears done with write enable asserted");
+        @(negedge clk);
+        we = 0;
+        re = 0;
+
+        check_bus_read_now(16'h1008, 32'd0, "GPIO invalid offset returns zero");
+        check_bus_read_now(16'h200C, 32'd0, "Timer invalid offset returns zero");
+        check_bus_read_now(16'h3010, 32'd0, "UART invalid offset returns zero");
+        check_bus_read_now(16'h4010, 32'd0, "SPI invalid offset returns zero");
+
+        write_reg(16'h0020, 32'h89ABCDEF);
+        check_bus_read_now(16'h0020, 32'h89ABCDEF, "RAM aligned word address");
+        check_bus_read_now(16'h0021, 32'h89ABCDEF, "RAM address +1 aliases same word");
+        check_bus_read_now(16'h0022, 32'h89ABCDEF, "RAM address +2 aliases same word");
+        check_bus_read_now(16'h0023, 32'h89ABCDEF, "RAM address +3 aliases same word");
+        write_reg(16'h0024, 32'h76543210);
+        check_bus_read_now(16'h0024, 32'h76543210, "RAM next word has independent data");
+        check_bus_read_now(16'h0020, 32'h89ABCDEF, "RAM adjacent word remains unchanged");
+
+        @(negedge clk);
+        addr = 16'h1000;
+        wdata = 32'h11111111;
+        we = 1;
+        re = 0;
+        @(posedge clk);
+        #1;
+        record_check(rdata === 32'h11111111,
+                     "sustained GPIO write-enable writes first clock value");
+        @(negedge clk);
+        wdata = 32'h22222222;
+        @(posedge clk);
+        #1;
+        record_check(rdata === 32'h22222222,
+                     "sustained GPIO write-enable writes next clock value");
+        @(negedge clk);
+        we = 0;
+
+        $display("\n========== RESET AND CONTROL TEST ==========");
+        write_reg(16'h3008, 32'd4);
+        write_reg(16'h400C, 32'd2);
+        write_reg(16'h3000, 32'h000000A5);
+        write_reg(16'h4000, 32'h0000005A);
+        write_reg(16'h4008, 32'd1);
+
+        reset_wait = 0;
+        while (reset_wait < 20 &&
+               !(dut.uart_unit.tx_busy && dut.spi_unit.busy)) begin
+            @(negedge clk);
+            reset_wait = reset_wait + 1;
+        end
+        record_check(reset_wait < 20 && dut.uart_unit.tx_busy &&
+                     dut.spi_unit.busy && !spi_cs,
+                     "UART and SPI are active before reset");
+
+        @(negedge clk);
+        rst = 1;
+        we = 0;
+        re = 0;
+        #1;
+        record_check(!dut.uart_unit.tx_busy && !dut.spi_unit.busy &&
+                     uart_tx && spi_cs && !spi_sclk && !spi_mosi,
+                     "reset aborts active transfers and restores serial idle outputs");
+
+        check_bus_read_now(16'h1000, 32'd0, "GPIO output reset default");
+        check_bus_read_now(16'h1004, 32'd0, "GPIO input reset default");
+        check_bus_read_now(16'h2000, 32'd0, "Timer control reset default");
+        check_bus_read_now(16'h2004, 32'd0, "Timer counter reset default");
+        check_bus_read_now(16'h2008, 32'd0, "Timer period reset default");
+        check_bus_read_now(16'h3000, 32'd0, "UART receive-data reset default");
+        check_bus_read_now(16'h3004, 32'd0, "UART status reset default");
+        check_bus_read_now(16'h3008, 32'd8, "UART baud reset default");
+        check_bus_read_now(16'h300C, 32'd0, "UART parity configuration reset default");
+        check_bus_read_now(16'h4000, 32'd0, "SPI receive-data reset default");
+        check_bus_read_now(16'h4004, 32'd0, "SPI status reset default");
+        check_bus_read_now(16'h4008, 32'd0, "SPI control reset default");
+        check_bus_read_now(16'h400C, 32'd2, "SPI divider reset default");
+
+        check_bus_read_now(16'h0000, 32'h12345678,
+                           "RAM contents persist through reset");
+        check_bus_read_now(16'h0004, 32'hAABBCCDD,
+                           "second RAM word persists through reset");
+
+        write_reg(16'h0030, 32'h55AA33CC);
+        write_reg(16'h1000, 32'hFFFFFFFF);
+        write_reg(16'h2008, 32'hFFFFFFFF);
+        write_reg(16'h3008, 32'd1);
+        write_reg(16'h400C, 32'd1);
+        check_bus_read_now(16'h0030, 32'h55AA33CC,
+                           "RAM accepts a selected write while reset is asserted");
+        check_bus_read_now(16'h1000, 32'd0,
+                           "GPIO write is overridden while reset is asserted");
+        check_bus_read_now(16'h2008, 32'd0,
+                           "Timer write is overridden while reset is asserted");
+        check_bus_read_now(16'h3008, 32'd8,
+                           "UART write is overridden while reset is asserted");
+        check_bus_read_now(16'h400C, 32'd2,
+                           "SPI write is overridden while reset is asserted");
+
+        @(negedge clk);
+        rst = 0;
+        #1;
+        check_bus_read_now(16'h1000, 32'd0,
+                           "GPIO reset default remains after reset release");
+        check_bus_read_now(16'h2008, 32'd0,
+                           "Timer reset default remains after reset release");
+        check_bus_read_now(16'h3008, 32'd8,
+                           "UART reset default remains after reset release");
+        check_bus_read_now(16'h400C, 32'd2,
+                           "SPI reset default remains after reset release");
+        check_bus_read_now(16'h0030, 32'h55AA33CC,
+                           "RAM reset-time write remains after reset release");
+
+        write_reg(16'h1000, 32'h0BADF00D);
+        write_reg(16'h2008, 32'd17);
+        write_reg(16'h3008, 32'd6);
+        write_reg(16'h400C, 32'd5);
+        check_bus_read_now(16'h1000, 32'h0BADF00D,
+                           "GPIO accepts writes after reset release");
+        check_bus_read_now(16'h2008, 32'd17,
+                           "Timer accepts writes after reset release");
+        check_bus_read_now(16'h3008, 32'd6,
+                           "UART accepts writes after reset release");
+        check_bus_read_now(16'h400C, 32'd5,
+                           "SPI accepts writes after reset release");
+
+        @(negedge clk);
+        rst = 1;
+        #1;
+        record_check(gpio_out == 0 && dut.timer_unit.enable == 0 &&
+                     dut.uart_unit.tx_busy == 0 && dut.spi_unit.busy == 0,
+                     "second reset cycle clears peripheral state");
+        check_bus_read_now(16'h1000, 32'd0,
+                           "GPIO default restored by repeated reset");
+        check_bus_read_now(16'h2008, 32'd0,
+                           "Timer default restored by repeated reset");
+        check_bus_read_now(16'h3008, 32'd8,
+                           "UART default restored by repeated reset");
+        check_bus_read_now(16'h400C, 32'd2,
+                           "SPI default restored by repeated reset");
+        check_bus_read_now(16'h0000, 32'h12345678,
+                           "RAM remains unchanged after repeated reset");
+        repeat (2) @(negedge clk);
+        rst = 0;
 
         $display("\n========================================");
         if (errors == 0)
