@@ -108,7 +108,8 @@ module spi_bus (
     output sclk,
     output cs,
     output mosi,
-    output [31:0] rdata
+    output [31:0] rdata,
+    output irq_event
 );
     reg [7:0] tx_data;
     reg start;
@@ -172,4 +173,5 @@ module spi_bus (
                    offset == 12'h004 ? {30'd0, done_latched, busy} :
                    offset == 12'h008 ? {29'd0, cpha, cpol, 1'b0} :
                    offset == 12'h00C ? {16'd0, divider} : 32'd0;
+    assign irq_event = done;
 endmodule

@@ -24,7 +24,8 @@ $Arguments = @(
     (Join-Path $ProjectRoot "rtl\gpio.v"),
     (Join-Path $ProjectRoot "rtl\timer.v"),
     (Join-Path $ProjectRoot "rtl\uart.v"),
-    (Join-Path $ProjectRoot "rtl\spi.v")
+    (Join-Path $ProjectRoot "rtl\spi.v"),
+    (Join-Path $ProjectRoot "rtl\irq_controller.v")
 )
 
 Write-Host "Compiling Mini SoC top-level..."

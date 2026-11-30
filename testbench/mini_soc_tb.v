@@ -107,6 +107,8 @@ module mini_soc_tb;
     wire spi_cs;
     wire spi_mosi;
     wire spi_miso;
+    wire irq;
+    wire [1:0] irq_id;
 
     wire [7:0] spi_rx_data;
     wire spi_rx_done;
@@ -137,7 +139,9 @@ module mini_soc_tb;
         .spi_miso(spi_miso),
         .spi_sclk(spi_sclk),
         .spi_cs(spi_cs),
-        .spi_mosi(spi_mosi)
+        .spi_mosi(spi_mosi),
+        .irq(irq),
+        .irq_id(irq_id)
     );
 
     spi_slave_model spi_slave (
@@ -193,15 +197,15 @@ module mini_soc_tb;
 
     task check_decoder;
         input [15:0] address;
-        input [4:0] expected_select;
+        input [5:0] expected_select;
         input [511:0] label_text;
-        reg [4:0] actual_select;
+        reg [5:0] actual_select;
         begin
             addr = address;
             we = 0;
             re = 0;
             #1;
-            actual_select = {dut.sel_spi, dut.sel_uart, dut.sel_timer,
+            actual_select = {dut.sel_irq, dut.sel_spi, dut.sel_uart, dut.sel_timer,
                              dut.sel_gpio, dut.sel_ram};
             checks = checks + 1;
             if (actual_select === expected_select) begin
@@ -365,29 +369,31 @@ module mini_soc_tb;
         end
 
         $display("\n========== ADDRESS DECODER TEST ==========");
-        read_check(16'h5000, 32'd0, "Invalid address returns zero");
+        read_check(16'h6000, 32'd0, "Invalid address returns zero");
 
         for (region_index = 0; region_index < 16; region_index = region_index + 1) begin
             check_decoder({region_index[3:0], 12'h000},
-                          region_index < 5 ? (5'b00001 << region_index) : 5'b00000,
+                          region_index < 6 ? (6'b000001 << region_index) : 6'b000000,
                           "high-nibble address decode");
-            if (region_index >= 5)
+            if (region_index >= 6)
                 read_check({region_index[3:0], 12'h000}, 32'd0,
                            "unmapped high-nibble read returns zero");
         end
 
-        check_decoder(16'h0FFF, 5'b00001, "0FFF selects RAM");
-        check_decoder(16'h1000, 5'b00010, "1000 selects GPIO");
-        check_decoder(16'h1FFF, 5'b00010, "1FFF selects GPIO");
-        check_decoder(16'h2000, 5'b00100, "2000 selects Timer");
-        check_decoder(16'h2FFF, 5'b00100, "2FFF selects Timer");
-        check_decoder(16'h3000, 5'b01000, "3000 selects UART");
-        check_decoder(16'h3FFF, 5'b01000, "3FFF selects UART");
-        check_decoder(16'h4000, 5'b10000, "4000 selects SPI");
-        check_decoder(16'h4FFF, 5'b10000, "4FFF selects SPI");
-        check_decoder(16'h5000, 5'b00000, "5000 selects no peripheral");
+        check_decoder(16'h0FFF, 6'b000001, "0FFF selects RAM");
+        check_decoder(16'h1000, 6'b000010, "1000 selects GPIO");
+        check_decoder(16'h1FFF, 6'b000010, "1FFF selects GPIO");
+        check_decoder(16'h2000, 6'b000100, "2000 selects Timer");
+        check_decoder(16'h2FFF, 6'b000100, "2FFF selects Timer");
+        check_decoder(16'h3000, 6'b001000, "3000 selects UART");
+        check_decoder(16'h3FFF, 6'b001000, "3FFF selects UART");
+        check_decoder(16'h4000, 6'b010000, "4000 selects SPI");
+        check_decoder(16'h4FFF, 6'b010000, "4FFF selects SPI");
+        check_decoder(16'h5000, 6'b100000, "5000 selects interrupt controller");
 
-        for (region_index = 5; region_index < 16; region_index = region_index + 1)
+        read_check(16'h5004, 32'd0, "interrupt ENABLE resets to zero");
+
+        for (region_index = 6; region_index < 16; region_index = region_index + 1)
             write_reg({region_index[3:0], 12'h000}, 32'hDEAD0000 | region_index);
 
         read_check(16'h0000, 32'h12345678, "unmapped writes preserve RAM");
@@ -551,6 +557,12 @@ module mini_soc_tb;
         check_bus_read_now(16'h4004, 32'd0, "SPI status reset default");
         check_bus_read_now(16'h4008, 32'd0, "SPI control reset default");
         check_bus_read_now(16'h400C, 32'd2, "SPI divider reset default");
+        check_bus_read_now(16'h5000, 32'd0, "interrupt PENDING reset default");
+        check_bus_read_now(16'h5004, 32'd0, "interrupt ENABLE reset default");
+        check_bus_read_now(16'h500C, 32'd0, "interrupt GLOBAL reset default");
+        check_bus_read_now(16'h5010, 32'd0, "interrupt CAUSE reset default");
+        record_check(!irq && irq_id == 2'd0,
+                     "interrupt CPU outputs reset default");
 
         check_bus_read_now(16'h0000, 32'h12345678,
                            "RAM contents persist through reset");
@@ -614,10 +626,72 @@ module mini_soc_tb;
                            "UART default restored by repeated reset");
         check_bus_read_now(16'h400C, 32'd2,
                            "SPI default restored by repeated reset");
+        check_bus_read_now(16'h5000, 32'd0,
+                           "interrupt pending resets on repeated reset");
         check_bus_read_now(16'h0000, 32'h12345678,
                            "RAM remains unchanged after repeated reset");
         repeat (2) @(negedge clk);
         rst = 0;
+
+        $display("\n========== INTERRUPT INTEGRATION TEST ==========");
+        write_reg(16'h5008, 32'h0000000F);
+        write_reg(16'h5004, 32'h0000000F);
+        write_reg(16'h500C, 32'h00000001);
+
+        gpio_in = 32'h0000005B;
+        repeat (5) @(negedge clk);
+        check_bus_read_now(16'h5000, 32'h00000001,
+                           "GPIO rising edge sets GPIO pending");
+        record_check(irq && irq_id == 2'd0,
+                     "GPIO interrupt reaches CPU with highest priority");
+        write_reg(16'h5008, 32'h00000001);
+        gpio_in = 32'h0000005A;
+        repeat (5) @(negedge clk);
+        check_bus_read_now(16'h5000, 32'h00000001,
+                           "GPIO falling edge sets GPIO pending");
+        write_reg(16'h5008, 32'h00000001);
+
+        write_reg(16'h2008, 32'd1);
+        write_reg(16'h2000, 32'd1);
+        repeat (3) @(negedge clk);
+        write_reg(16'h2000, 32'd0);
+        check_bus_read_now(16'h5000, 32'h00000002,
+                           "Timer terminal count sets Timer pending");
+        record_check(irq && irq_id == 2'd1,
+                     "Timer interrupt reaches CPU after GPIO is cleared");
+        write_reg(16'h5008, 32'h00000002);
+
+        write_reg(16'h3008, 32'd4);
+        write_reg(16'h3000, 32'h00000035);
+        reset_wait = 0;
+        while (reset_wait < 200 &&
+               (!dut.interrupt_controller.pending[2] || dut.uart_unit.tx_busy)) begin
+            @(negedge clk);
+            reset_wait = reset_wait + 1;
+        end
+        repeat (2) @(negedge clk);
+        record_check(reset_wait < 200 &&
+                     dut.interrupt_controller.pending[2] &&
+                     !dut.uart_unit.tx_busy,
+                     "UART TX/RX event sets UART pending after frame completion");
+        record_check(irq && irq_id == 2'd2,
+                     "UART interrupt reaches CPU after higher-priority sources clear");
+        write_reg(16'h5008, 32'h00000004);
+
+        write_reg(16'h400C, 32'd1);
+        write_reg(16'h4000, 32'h000000A5);
+        write_reg(16'h4008, 32'd1);
+        reset_wait = 0;
+        while (reset_wait < 120 && !dut.interrupt_controller.pending[3]) begin
+            @(negedge clk);
+            reset_wait = reset_wait + 1;
+        end
+        record_check(reset_wait < 120 && dut.interrupt_controller.pending[3],
+                     "SPI completion event sets SPI pending");
+        record_check(irq && irq_id == 2'd3,
+                     "SPI interrupt reaches CPU after higher-priority sources clear");
+        write_reg(16'h5008, 32'h00000008);
+        record_check(!irq, "clearing integrated SPI pending deasserts CPU IRQ");
 
         $display("\n========================================");
         if (errors == 0)

@@ -17,6 +17,7 @@ flowchart TB
     DEC -->|0x2xxx| TIMER[Timer<br/>control/counter/period]
     DEC -->|0x3xxx| UART[UART bus wrapper<br/>data/status/divider]
     DEC -->|0x4xxx| SPI[SPI bus wrapper<br/>data/status/control/divider]
+    DEC -->|0x5xxx| IRQ[Interrupt controller<br/>pending/enable/priority]
 
     RAM --> RDATA[Shared rdata mux]
     GPIO --> RDATA
@@ -28,6 +29,11 @@ flowchart TB
     RX[UART RX input] --> UART
     SPI --> SERIAL[SCLK / CS / MOSI]
     MISO[SPI MISO input] --> SPI
+    GPIO --> IRQ
+    TIMER --> IRQ
+    UART --> IRQ
+    SPI --> IRQ
+    IRQ --> CPUIRQ[irq / irq_id outputs]
 ```
 
 The top-level module `mini_soc` instantiates one RAM module and one instance of each peripheral. Every read-data output is zero outside its selected region. The top-level multiplexes the selected peripheral response onto `rdata`.
@@ -53,7 +59,8 @@ The decoder uses address bits `[15:12]`:
 | Timer | `4'h2` |
 | UART | `4'h3` |
 | SPI | `4'h4` |
-| Invalid | any other value |
+| Interrupt controller | `4'h5` |
+| Invalid | `4'h6` through `4'hF` |
 
 ## RAM
 
@@ -125,6 +132,9 @@ Internally, `rx_ready`, `tx_done`, and the framing-error event remain completion
 - Framing Error remains set until STATUS is read or a new framing-error event occurs.
 - Completion events have priority over simultaneous status-clear or new-start actions.
 
+The UART interrupt event is the one-cycle OR of TX completion, RX-ready,
+framing-error, and parity-error pulses. It is not derived from sticky status.
+
 ## SPI
 
 The SPI bus wrapper contains an SPI master and software-visible control, data, divider, busy, and done status.
@@ -133,7 +143,7 @@ The SPI bus wrapper contains an SPI master and software-visible control, data, d
 |---|---|---|
 | `0x0` | DATA | Writes transmit data; reads return received data |
 | `0x4` | STATUS | Transfer Done and Busy |
-| `0x8` | CONTROL | Bit 0 starts a transfer |
+| `0x8` | CONTROL | Bit 0 START strobe; bit 1 CPOL; bit 2 CPHA |
 | `0xC` | DIVIDER | SPI clock divider |
 
 Status bit mapping:
@@ -142,6 +152,39 @@ Status bit mapping:
 - Bit 0: busy.
 
 Internally, SPI `done` remains a one-clock pulse. The bus wrapper latches it so it remains set until STATUS is read or a new transfer starts. A completion pulse occurring at the same time as a new start or status clear is handled by event-versus-clear priority.
+
+The CONTROL register reads back CPOL and CPHA in bits `[2:1]`; START reads as
+zero. The SPI interrupt source is driven by the one-cycle transfer-completion
+pulse, not the sticky STATUS bit.
+
+## Interrupt controller
+
+The controller is memory mapped in region `0x5xxx`:
+
+| Offset | Register | Behavior |
+|---|---|---|
+| `0x0` | PENDING | Four sticky event bits: GPIO, Timer, UART, SPI |
+| `0x4` | ENABLE | Per-source interrupt enables |
+| `0x8` | CLEAR | Write-one-to-clear pending bits |
+| `0xC` | GLOBAL | Bit 0 globally enables the CPU interrupt output |
+| `0x10` | CAUSE | Bit 2 valid; bits `[1:0]` contain the selected source ID |
+
+Pending bit/source IDs are GPIO `0`, Timer `1`, UART `2`, and SPI `3`.
+Pending events are captured even when disabled; ENABLE and GLOBAL only mask
+the CPU-facing `irq` output. Fixed priority is GPIO > Timer > UART > SPI.
+An event wins over a simultaneous W1C clear.
+
+GPIO input changes are synchronized through two controller registers and
+either rising or falling transitions create an event; no debounce is applied.
+Asynchronous reset sets both synchronizer stages and the previous-value
+register to constant zero rather than sampling live GPIO pins. After reset is
+released, a synchronized high level therefore produces a rising-edge event
+relative to that zero baseline; later falling transitions also produce events.
+The timer event follows its existing enabled, nonzero-period terminal-count
+condition. UART events are one-cycle TX-completion, RX-ready, framing-error,
+or parity-error pulses. SPI events are one-cycle transfer-completion pulses.
+The controller exposes `irq` and the selected two-bit `irq_id` at the SoC
+interface; no CPU is included.
 
 ## Data flow
 
@@ -160,6 +203,7 @@ UART and SPI loopback/integration behavior is evaluated by RTL testbenches and a
 - Timer: disables counting and clears counter and period.
 - UART: sets default baud value, clears transmit state and sticky status.
 - SPI: clears transmit state, divider, and status; sets CS inactive.
+- Interrupt controller: clears pending, enable, and global enable; resets the GPIO synchronizer stages and edge-history register to constant zero.
 - RAM: does not initialize memory contents; it is not reset explicitly.
 - Top-level: propagates reset to resettable peripheral modules.
 

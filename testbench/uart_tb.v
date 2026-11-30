@@ -12,16 +12,24 @@ reg loopback_mode=1;
 wire tx;
 wire rxtx;
 wire [31:0] rdata;
+wire irq_event;
 integer checks=0;
 integer errors=0;
 integer i=0;
 integer seed=32'h13579BDF;
 integer random_byte=0;
+integer framing_irq_seen=0;
+integer parity_irq_seen=0;
 
 always #5 clk=~clk;
 assign rxtx = loopback_mode ? tx : ext_rx;
 
-uart_bus dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.re(re),.wdata(wdata),.rx(rxtx),.tx(tx),.rdata(rdata));
+uart_bus dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.re(re),.wdata(wdata),.rx(rxtx),.tx(tx),.rdata(rdata),.irq_event(irq_event));
+
+always @(negedge clk) begin
+if(!rst && dut.rx_framing_error && irq_event) framing_irq_seen=1;
+if(!rst && dut.rx_parity_error && irq_event) parity_irq_seen=1;
+end
 
 task write_reg;
 input [11:0] addr;
@@ -230,8 +238,12 @@ else begin errors=errors+1; $display("FAIL: UART deterministic random expected %
 read_reg(12'h004);
 end
 
+framing_irq_seen=0;
 send_bad_stop(8'h69);
 repeat(300) @(negedge clk);
+checks=checks+1;
+if(framing_irq_seen) $display("PASS: UART framing-error pulse asserts interrupt event");
+else begin errors=errors+1; $display("FAIL: UART framing-error pulse did not assert interrupt event"); end
 @(negedge clk);
 sel=1; re=1; we=0; offset=12'h004;
 #1;
@@ -316,12 +328,16 @@ if(!rdata[4] && !rdata[3]) $display("PASS: UART external odd parity accepted");
 else begin errors=errors+1; $display("FAIL: UART external odd parity status=%08h",rdata); end
 
 write_reg(12'h00C,32'h00000001);
+parity_irq_seen=0;
 send_external_parity_byte(8'hC3,2'b01,1'b1);
 wait_ready();
 read_reg(12'h000);
 checks=checks+1;
 if(rdata[7:0]==8'hC3) $display("PASS: UART delivers byte with incorrect parity");
 else begin errors=errors+1; $display("FAIL: UART incorrect parity expected C3 got %02h",rdata[7:0]); end
+checks=checks+1;
+if(parity_irq_seen) $display("PASS: UART parity-error pulse asserts interrupt event");
+else begin errors=errors+1; $display("FAIL: UART parity-error pulse did not assert interrupt event"); end
 @(negedge clk);
 sel=1; re=0; we=0; offset=12'h004;
 #1;

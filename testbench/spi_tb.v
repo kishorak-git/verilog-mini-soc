@@ -103,6 +103,7 @@ wire cs;
 wire mosi;
 wire miso;
 wire [31:0] rdata;
+wire irq_event;
 wire [7:0] slave_rx;
 wire slave_done;
 reg slave_cpol=0;
@@ -127,7 +128,7 @@ reg timing_edge_seen=0;
 always #5 clk=~clk;
 always @(posedge clk) system_cycle_count=system_cycle_count+1;
 
-spi_bus dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.re(re),.wdata(wdata),.miso(miso),.sclk(sclk),.cs(cs),.mosi(mosi),.rdata(rdata));
+spi_bus dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.re(re),.wdata(wdata),.miso(miso),.sclk(sclk),.cs(cs),.mosi(mosi),.rdata(rdata),.irq_event(irq_event));
 spi_slave_model slave(.rst(rst),.cs(cs),.sclk(sclk),.mosi(mosi),.cpol(slave_cpol),.cpha(slave_cpha),.miso(miso),.rx_data(slave_rx),.rx_done(slave_done));
 
 always @(posedge sclk or negedge sclk) begin

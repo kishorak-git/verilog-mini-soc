@@ -6,7 +6,8 @@ module timer (
     input [11:0] offset,
     input we,
     input [31:0] wdata,
-    output [31:0] rdata
+    output [31:0] rdata,
+    output irq_event
 );
     reg enable;
     reg [31:0] count;
@@ -40,4 +41,5 @@ module timer (
                    offset == 12'h000 ? {31'd0, enable} :
                    offset == 12'h004 ? count :
                    offset == 12'h008 ? period : 32'd0;
+    assign irq_event = enable && period != 0 && count >= period - 1;
 endmodule

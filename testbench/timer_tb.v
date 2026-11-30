@@ -7,6 +7,7 @@ reg [11:0] offset=0;
 reg we=0;
 reg [31:0] wdata=0;
 wire [31:0] rdata;
+wire irq_event;
 integer checks=0;
 integer errors=0;
 reg [31:0] count_value;
@@ -14,7 +15,7 @@ reg [31:0] stopped_value;
 
 always #5 clk=~clk;
 
-timer dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.wdata(wdata),.rdata(rdata));
+timer dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.wdata(wdata),.rdata(rdata),.irq_event(irq_event));
 
 task write_reg;
 input [11:0] addr;

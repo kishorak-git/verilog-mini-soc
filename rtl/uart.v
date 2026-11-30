@@ -219,7 +219,8 @@ module uart_bus (
     input [31:0] wdata,
     input rx,
     output tx,
-    output [31:0] rdata
+    output [31:0] rdata,
+    output irq_event
 );
     reg [15:0] baud;
     reg [1:0] parity_mode;
@@ -310,4 +311,5 @@ module uart_bus (
                    offset == 12'h004 ? {27'd0, parity_error_latched, framing_error_latched, rx_ready_latched, tx_done_latched, tx_busy} :
                    offset == 12'h008 ? {16'd0, baud} :
                    offset == 12'h00C ? {30'd0, parity_mode} : 32'd0;
+    assign irq_event = tx_done || rx_ready || rx_framing_error || rx_parity_error;
 endmodule
