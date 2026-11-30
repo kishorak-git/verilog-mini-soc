@@ -5,13 +5,14 @@ reg sel=0;
 reg [11:0] offset=0;
 reg we=0;
 reg [31:0] wdata=0;
+reg [3:0] be=4'b1111;
 wire [31:0] rdata;
 integer checks=0;
 integer errors=0;
 
 always #5 clk=~clk;
 
-ram dut(.clk(clk),.sel(sel),.offset(offset),.we(we),.wdata(wdata),.rdata(rdata));
+ram dut(.clk(clk),.sel(sel),.offset(offset),.we(we),.wdata(wdata),.be(be),.rdata(rdata));
 
 task write_word;
 input [11:0] addr;

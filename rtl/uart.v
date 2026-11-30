@@ -217,6 +217,7 @@ module uart_bus (
     input we,
     input re,
     input [31:0] wdata,
+    input [3:0] be,
     input rx,
     output tx,
     output [31:0] rdata,
@@ -263,17 +264,22 @@ module uart_bus (
             if (sel && we) begin
                 case (offset)
                     12'h000: begin
-                        tx_data <= wdata[7:0];
-                        tx_start <= 1;
-                        tx_done_latched <= 0;
+                        if (be[0]) begin
+                            tx_data <= wdata[7:0];
+                            tx_start <= 1;
+                            tx_done_latched <= 0;
+                        end
                     end
-                    12'h008: baud <= wdata[15:0];
-                    12'h00C: parity_mode <= wdata[1:0];
+                    12'h008: begin
+                        if (be[0]) baud[7:0] <= wdata[7:0];
+                        if (be[1]) baud[15:8] <= wdata[15:8];
+                    end
+                    12'h00C: if (be[0]) parity_mode <= wdata[1:0];
                 endcase
             end
             if (rx_ready)
                 rx_ready_latched <= 1;
-            if (tx_done && !(sel && we && offset == 12'h000))
+            if (tx_done && !(sel && we && offset == 12'h000 && be[0]))
                 tx_done_latched <= 1;
             if (rx_framing_error)
                 framing_error_latched <= 1;

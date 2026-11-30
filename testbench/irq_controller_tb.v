@@ -6,6 +6,7 @@ module irq_controller_tb;
     reg [11:0] offset = 0;
     reg we = 0;
     reg [31:0] wdata = 0;
+    reg [3:0] be = 4'b1111;
     reg [31:0] gpio_in = 0;
     reg timer_event = 0;
     reg uart_event = 0;
@@ -25,6 +26,7 @@ module irq_controller_tb;
         .offset(offset),
         .we(we),
         .wdata(wdata),
+        .be(be),
         .gpio_in(gpio_in),
         .timer_event(timer_event),
         .uart_event(uart_event),

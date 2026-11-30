@@ -6,6 +6,7 @@ module irq_controller (
     input [11:0] offset,
     input we,
     input [31:0] wdata,
+    input [3:0] be,
     input [31:0] gpio_in,
     input timer_event,
     input uart_event,
@@ -24,7 +25,7 @@ module irq_controller (
     wire gpio_event = |(gpio_sync1 ^ gpio_previous);
     wire [3:0] events = {spi_event, uart_event, timer_event, gpio_event};
     wire [3:0] active_interrupts = pending & enable;
-    wire [3:0] clear_mask = sel && we && offset == 12'h008 ?
+    wire [3:0] clear_mask = sel && we && offset == 12'h008 && be[0] ?
                             wdata[3:0] : 4'b0000;
 
     always @(posedge clk or posedge rst) begin
@@ -44,8 +45,8 @@ module irq_controller (
 
             if (sel && we) begin
                 case (offset)
-                    12'h004: enable <= wdata[3:0];
-                    12'h00C: global_enable <= wdata[0];
+                    12'h004: if (be[0]) enable <= wdata[3:0];
+                    12'h00C: if (be[0]) global_enable <= wdata[0];
                 endcase
             end
         end

@@ -20,6 +20,7 @@ $Arguments = @(
     "-s", "mini_soc",
     "-o", $OutputFile,
     (Join-Path $ProjectRoot "rtl\mini_soc.v"),
+    (Join-Path $ProjectRoot "rtl\mini_soc_bus.v"),
     (Join-Path $ProjectRoot "rtl\ram.v"),
     (Join-Path $ProjectRoot "rtl\gpio.v"),
     (Join-Path $ProjectRoot "rtl\timer.v"),

@@ -6,6 +6,7 @@ module gpio (
     input [11:0] offset,
     input we,
     input [31:0] wdata,
+    input [3:0] be,
     input [31:0] pin_in,
     output reg [31:0] pin_out,
     output [31:0] rdata
@@ -18,8 +19,12 @@ module gpio (
             input_reg <= 0;
         end else begin
             input_reg <= pin_in;
-            if (sel && we && offset == 12'h000)
-                pin_out <= wdata;
+            if (sel && we && offset == 12'h000) begin
+                if (be[0]) pin_out[7:0] <= wdata[7:0];
+                if (be[1]) pin_out[15:8] <= wdata[15:8];
+                if (be[2]) pin_out[23:16] <= wdata[23:16];
+                if (be[3]) pin_out[31:24] <= wdata[31:24];
+            end
         end
     end
 

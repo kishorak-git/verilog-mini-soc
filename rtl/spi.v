@@ -104,6 +104,7 @@ module spi_bus (
     input we,
     input re,
     input [31:0] wdata,
+    input [3:0] be,
     input miso,
     output sclk,
     output cs,
@@ -135,18 +136,24 @@ module spi_bus (
                 done_latched <= 0;
             if (sel && we) begin
                 case (offset)
-                    12'h000: tx_data <= wdata[7:0];
+                    12'h000: if (be[0]) tx_data <= wdata[7:0];
                     12'h008: begin
-                        start <= wdata[0];
-                        cpol <= wdata[1];
-                        cpha <= wdata[2];
-                        if (wdata[0])
-                            done_latched <= 0;
+                        if (be[0]) begin
+                            start <= wdata[0];
+                            cpol <= wdata[1];
+                            cpha <= wdata[2];
+                            if (wdata[0])
+                                done_latched <= 0;
+                        end
                     end
-                    12'h00C: divider <= wdata[15:0];
+                    12'h00C: begin
+                        if (be[0]) divider[7:0] <= wdata[7:0];
+                        if (be[1]) divider[15:8] <= wdata[15:8];
+                    end
                 endcase
             end
-            if (done && !(sel && we && offset == 12'h008 && wdata[0]))
+            if (done && !(sel && we && offset == 12'h008 &&
+                          be[0] && wdata[0]))
                 done_latched <= 1;
         end
     end

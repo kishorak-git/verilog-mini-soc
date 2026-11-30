@@ -205,8 +205,9 @@ module mini_soc_tb;
             we = 0;
             re = 0;
             #1;
-            actual_select = {dut.sel_irq, dut.sel_spi, dut.sel_uart, dut.sel_timer,
-                             dut.sel_gpio, dut.sel_ram};
+            actual_select = {dut.bus_backend.sel_irq, dut.bus_backend.sel_spi,
+                             dut.bus_backend.sel_uart, dut.bus_backend.sel_timer,
+                             dut.bus_backend.sel_gpio, dut.bus_backend.sel_ram};
             checks = checks + 1;
             if (actual_select === expected_select) begin
                 $display("PASS: %0s at 0x%04h selects %b",
@@ -322,7 +323,7 @@ module mini_soc_tb;
 
         repeat (150) begin
             @(negedge clk);
-            if (dut.uart_unit.rx_ready_latched)
+            if (dut.bus_backend.uart_unit.rx_ready_latched)
                 uart_seen = 1;
         end
 
@@ -344,7 +345,7 @@ module mini_soc_tb;
 
         repeat (120) begin
             @(negedge clk);
-            if (dut.spi_unit.done_latched)
+            if (dut.bus_backend.spi_unit.done_latched)
                 spi_seen = 1;
         end
 
@@ -527,12 +528,13 @@ module mini_soc_tb;
 
         reset_wait = 0;
         while (reset_wait < 20 &&
-               !(dut.uart_unit.tx_busy && dut.spi_unit.busy)) begin
+               !(dut.bus_backend.uart_unit.tx_busy &&
+                 dut.bus_backend.spi_unit.busy)) begin
             @(negedge clk);
             reset_wait = reset_wait + 1;
         end
-        record_check(reset_wait < 20 && dut.uart_unit.tx_busy &&
-                     dut.spi_unit.busy && !spi_cs,
+        record_check(reset_wait < 20 && dut.bus_backend.uart_unit.tx_busy &&
+                     dut.bus_backend.spi_unit.busy && !spi_cs,
                      "UART and SPI are active before reset");
 
         @(negedge clk);
@@ -540,7 +542,8 @@ module mini_soc_tb;
         we = 0;
         re = 0;
         #1;
-        record_check(!dut.uart_unit.tx_busy && !dut.spi_unit.busy &&
+        record_check(!dut.bus_backend.uart_unit.tx_busy &&
+                     !dut.bus_backend.spi_unit.busy &&
                      uart_tx && spi_cs && !spi_sclk && !spi_mosi,
                      "reset aborts active transfers and restores serial idle outputs");
 
@@ -615,8 +618,9 @@ module mini_soc_tb;
         @(negedge clk);
         rst = 1;
         #1;
-        record_check(gpio_out == 0 && dut.timer_unit.enable == 0 &&
-                     dut.uart_unit.tx_busy == 0 && dut.spi_unit.busy == 0,
+        record_check(gpio_out == 0 && dut.bus_backend.timer_unit.enable == 0 &&
+                     dut.bus_backend.uart_unit.tx_busy == 0 &&
+                     dut.bus_backend.spi_unit.busy == 0,
                      "second reset cycle clears peripheral state");
         check_bus_read_now(16'h1000, 32'd0,
                            "GPIO default restored by repeated reset");
@@ -665,14 +669,15 @@ module mini_soc_tb;
         write_reg(16'h3000, 32'h00000035);
         reset_wait = 0;
         while (reset_wait < 200 &&
-               (!dut.interrupt_controller.pending[2] || dut.uart_unit.tx_busy)) begin
+               (!dut.bus_backend.interrupt_controller.pending[2] ||
+                dut.bus_backend.uart_unit.tx_busy)) begin
             @(negedge clk);
             reset_wait = reset_wait + 1;
         end
         repeat (2) @(negedge clk);
         record_check(reset_wait < 200 &&
-                     dut.interrupt_controller.pending[2] &&
-                     !dut.uart_unit.tx_busy,
+                     dut.bus_backend.interrupt_controller.pending[2] &&
+                     !dut.bus_backend.uart_unit.tx_busy,
                      "UART TX/RX event sets UART pending after frame completion");
         record_check(irq && irq_id == 2'd2,
                      "UART interrupt reaches CPU after higher-priority sources clear");
@@ -682,11 +687,13 @@ module mini_soc_tb;
         write_reg(16'h4000, 32'h000000A5);
         write_reg(16'h4008, 32'd1);
         reset_wait = 0;
-        while (reset_wait < 120 && !dut.interrupt_controller.pending[3]) begin
+        while (reset_wait < 120 &&
+               !dut.bus_backend.interrupt_controller.pending[3]) begin
             @(negedge clk);
             reset_wait = reset_wait + 1;
         end
-        record_check(reset_wait < 120 && dut.interrupt_controller.pending[3],
+        record_check(reset_wait < 120 &&
+                     dut.bus_backend.interrupt_controller.pending[3],
                      "SPI completion event sets SPI pending");
         record_check(irq && irq_id == 2'd3,
                      "SPI interrupt reaches CPU after higher-priority sources clear");

@@ -7,6 +7,7 @@ reg [11:0] offset=0;
 reg we=0;
 reg re=0;
 reg [31:0] wdata=0;
+reg [3:0] be=4'b1111;
 reg ext_rx=1;
 reg loopback_mode=1;
 wire tx;
@@ -24,7 +25,7 @@ integer parity_irq_seen=0;
 always #5 clk=~clk;
 assign rxtx = loopback_mode ? tx : ext_rx;
 
-uart_bus dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.re(re),.wdata(wdata),.rx(rxtx),.tx(tx),.rdata(rdata),.irq_event(irq_event));
+uart_bus dut(.clk(clk),.rst(rst),.sel(sel),.offset(offset),.we(we),.re(re),.wdata(wdata),.be(be),.rx(rxtx),.tx(tx),.rdata(rdata),.irq_event(irq_event));
 
 always @(negedge clk) begin
 if(!rst && dut.rx_framing_error && irq_event) framing_irq_seen=1;

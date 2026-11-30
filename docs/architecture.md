@@ -45,8 +45,13 @@ The top-level module `mini_soc` instantiates one RAM module and one instance of 
 - `we` enables a synchronous write.
 - `re` enables an explicit synchronous read.
 - `wdata[31:0]` carries write data.
+- The internal byte-enabled backend uses `be[3:0]` to select write-data byte lanes; reads ignore `be`.
 - `rdata[31:0]` carries the selected read response.
 - An unmapped address region returns zero.
+
+The public `mini_soc` module retains its existing ports and ties all four byte
+enables high, preserving full-word external bus behavior. `mini_soc_cpu` will
+use the shared `mini_soc_bus` backend directly with byte strobes.
 
 ## Address decoder
 
@@ -64,7 +69,7 @@ The decoder uses address bits `[15:12]`:
 
 ## RAM
 
-RAM is a synchronous 1024-word memory. It accepts a write when `sel` and `we` are asserted on a rising clock edge. `offset[11:2]` addresses 32-bit words, producing a 4 KB address region. Reads are combinational from the selected memory word.
+RAM is a synchronous 1024-word memory. It accepts a write when `sel` and `we` are asserted on a rising clock edge. `offset[11:2]` addresses 32-bit words, producing a 4 KB address region. `be[0]` through `be[3]` independently enable the corresponding low-to-high data bytes; reads are combinational from the selected memory word.
 
 ## GPIO
 
@@ -75,7 +80,8 @@ GPIO has separate output and input registers:
 | `0x0` | Output | Updated by bus write |
 | `0x4` | Input | Captures `pin_in` each clock |
 
-The input register is sampled on rising clock edges. Reset clears output and input registers.
+Output writes merge only strobed byte lanes. The input register is sampled on
+rising clock edges. Reset clears output and input registers.
 
 ## Timer
 
@@ -86,6 +92,9 @@ The input register is sampled on rising clock edges. Reset clears output and inp
 | `0x8` | Period | Wrap period |
 
 When enabled, the counter increments until it reaches `period - 1`, then wraps to zero. A zero period disables wrapping logic and allows normal increment behavior. Disabling the timer resets its counter to zero.
+
+Period writes merge strobed bytes. Control bit 0 is updated only when byte
+lane 0 is strobed; writes to other lanes leave it unchanged.
 
 ## UART
 
@@ -107,6 +116,10 @@ Status bit mapping:
 - Bit 0: transmit busy.
 
 CONFIG values `00`, `01`, and `10` select no parity, even parity, and odd parity; reserved value `11` behaves as no parity. TX and RX capture this setting at the start of each frame. Parity is transmitted after D7 and checked before the stop bit. A parity mismatch sets sticky status bit 4 while a valid-stop byte is still delivered; the sticky bit clears when STATUS is read.
+
+DATA writes start transmission only when byte lane 0 is strobed. The baud
+divider merges strobed lanes 0–1, and CONFIG updates only when lane 0 is
+strobed. Full-word writes retain their existing behavior.
 
 The external RX input passes through separate `rx_sync0` and `rx_sync1` sequential registers. UART FSM decisions use only `rx_sync1`. The receiver verifies a confirmed start condition, samples data near the center of each configured bit period, and validates the stop bit. Invalid stop bits discard the byte and set a sticky framing-error latch independently of parity errors.
 
@@ -157,6 +170,11 @@ The CONTROL register reads back CPOL and CPHA in bits `[2:1]`; START reads as
 zero. The SPI interrupt source is driven by the one-cycle transfer-completion
 pulse, not the sticky STATUS bit.
 
+DATA writes update the transmit byte only when lane 0 is strobed. CONTROL
+updates CPOL/CPHA and samples START only when lane 0 is strobed; START initiates
+a transfer only when that lane is strobed and bit 0 is one. DIVIDER merges
+strobed lanes 0–1.
+
 ## Interrupt controller
 
 The controller is memory mapped in region `0x5xxx`:
@@ -174,6 +192,9 @@ Pending events are captured even when disabled; ENABLE and GLOBAL only mask
 the CPU-facing `irq` output. Fixed priority is GPIO > Timer > UART > SPI.
 An event wins over a simultaneous W1C clear.
 
+ENABLE and GLOBAL are updated only when lane 0 is strobed. CLEAR applies its
+W1C mask only when lane 0 is strobed; event-over-clear precedence is unchanged.
+
 GPIO input changes are synchronized through two controller registers and
 either rising or falling transitions create an event; no debounce is applied.
 Asynchronous reset sets both synchronizer stages and the previous-value
@@ -188,7 +209,7 @@ interface; no CPU is included.
 
 ## Data flow
 
-1. A testbench or bus master presents `addr`, `we`, `re`, and `wdata`.
+1. A testbench or bus master presents `addr`, `we`, `re`, `wdata`, and (on the byte-enabled backend) `be`.
 2. `mini_soc` decodes `addr[15:12]` and enables exactly one peripheral.
 3. The selected peripheral decodes `addr[11:0]`.
 4. A write updates the target register or initiates a peripheral operation.
