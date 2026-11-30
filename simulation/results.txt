@@ -1,5 +1,5 @@
 MINI SOC AUTOMATED VERIFICATION
-Run timestamp: 2026-11-21 17:40:46
+Run timestamp: 2026-11-30 10:35:53
 
 ======== GPIO ========
 COMPILATION PASSED
@@ -39,7 +39,9 @@ D:\Verilog-Mini-SoC\testbench\timer_tb.v:66: $finish called at 181000 (1ps)
 ======== UART ========
 COMPILATION PASSED
 SIMULATION PASSED
+VCD info: dumpfile simulation/waves/uart_tb.vcd opened for output.
 ========== UART TEST ==========
+PASS: UART parity mode resets to none
 PASS: UART baud divider register
 PASS: UART loopback reception ready
 PASS: UART receive-ready clears after status read
@@ -52,17 +54,37 @@ PASS: UART external received 55
 PASS: UART external received AA
 PASS: UART external received 41
 PASS: UART deterministic random byte 2c
-PASS: UART bad stop sets framing error without ready
+PASS: UART bad stop sets framing error without ready or parity error
 PASS: UART framing error clears after status read
 PASS: UART short glitch generates no ready or framing error
 PASS: UART start while busy preserves current byte
-UART CHECKS: 16  ERRORS: 0
+PASS: UART even parity loopback received 53
+PASS: UART even parity frame has no parity or framing error
+PASS: UART odd parity loopback received A6
+PASS: UART odd parity frame has no parity or framing error
+PASS: UART external even parity received 96
+PASS: UART external even parity accepted
+PASS: UART external odd parity received 69
+PASS: UART external odd parity accepted
+PASS: UART delivers byte with incorrect parity
+PASS: UART parity error is independent of framing error
+PASS: UART parity error clears after status read
+PASS: UART recovers after parity error
+PASS: UART recovery frame has no sticky errors
+PASS: UART frame retains parity configuration captured at start
+PASS: UART mid-frame configuration change does not corrupt frame
+PASS: UART next frame uses updated odd parity configuration
+PASS: UART updated odd parity frame accepted
+PASS: UART reserved parity mode behaves as no parity
+PASS: UART reserved mode generates no parity error
+UART CHECKS: 36  ERRORS: 0
 UART TEST: ALL PASSED
-D:\Verilog-Mini-SoC\testbench\uart_tb.v:241: $finish called at 12470000 (1ps)
+D:\Verilog-Mini-SoC\testbench\uart_tb.v:390: $finish called at 17360000 (1ps)
 
 ======== SPI ========
 COMPILATION PASSED
 SIMULATION PASSED
+VCD info: dumpfile simulation/waves/spi_tb.vcd opened for output.
 ========== SPI TEST ==========
 PASS: SPI divider register
 PASS: SPI transfer completed
@@ -73,11 +95,12 @@ PASS: SPI master received 3C
 PASS: SPI slave received A5
 SPI CHECKS: 7  ERRORS: 0
 SPI TEST: ALL PASSED
-D:\Verilog-Mini-SoC\testbench\spi_tb.v:163: $finish called at 3870000 (1ps)
+D:\Verilog-Mini-SoC\testbench\spi_tb.v:165: $finish called at 3870000 (1ps)
 
 ======== Full Mini SoC ========
 COMPILATION PASSED
 SIMULATION PASSED
+VCD info: dumpfile simulation/waves/mini_soc_tb.vcd opened for output.
 ========================================
        MINI SOC FULL VERIFICATION
 ========================================
@@ -113,10 +136,10 @@ PASS: Invalid address returns zero
 MINI SOC: ALL TESTS PASSED
 Checks: 15  Errors: 0
 ========================================
-D:\Verilog-Mini-SoC\testbench\mini_soc_tb.v:285: $finish called at 3210000 (1ps)
+D:\Verilog-Mini-SoC\testbench\mini_soc_tb.v:288: $finish called at 3210000 (1ps)
 
 VERIFICATION SUMMARY
 Suites failed: 0
-Total checks: 48
+Total checks: 68
 Total errors: 0
 MINI SOC AUTOMATED REGRESSION: ALL PASSED

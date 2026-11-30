@@ -73,6 +73,18 @@ $Suites = @(
         TB = "testbench\timer_tb.v"
     },
     @{
+        Name = "Interrupt Controller"
+        Top = "irq_controller_tb"
+        RTL = @("rtl\irq_controller.v")
+        TB = "testbench\irq_controller_tb.v"
+    },
+    @{
+        Name = "Byte Enable"
+        Top = "byte_enable_tb"
+        RTL = @("rtl\mini_soc.v","rtl\mini_soc_bus.v","rtl\ram.v","rtl\gpio.v","rtl\timer.v","rtl\uart.v","rtl\spi.v","rtl\irq_controller.v")
+        TB = "testbench\byte_enable_tb.v"
+    },
+    @{
         Name = "UART"
         Top = "uart_tb"
         RTL = @("rtl\uart.v")
@@ -87,7 +99,7 @@ $Suites = @(
     @{
         Name = "Full Mini SoC"
         Top = "mini_soc_tb"
-        RTL = @("rtl\mini_soc.v","rtl\ram.v","rtl\gpio.v","rtl\timer.v","rtl\uart.v","rtl\spi.v")
+        RTL = @("rtl\mini_soc.v","rtl\mini_soc_bus.v","rtl\ram.v","rtl\gpio.v","rtl\timer.v","rtl\uart.v","rtl\spi.v","rtl\irq_controller.v")
         TB = "testbench\mini_soc_tb.v"
     }
 )

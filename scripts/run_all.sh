@@ -28,9 +28,9 @@ if [[ "${1:-}" == "--negative-control" ]]; then
     exit 1
 fi
 
-declare -a TEST_NAMES=("GPIO" "RAM" "Timer" "UART" "SPI" "Full Mini SoC")
-declare -a TEST_TOPS=("gpio_tb" "ram_tb" "timer_tb" "uart_tb" "spi_tb" "mini_soc_tb")
-declare -a TEST_MARKERS=("GPIO TEST: ALL PASSED" "RAM TEST: ALL PASSED" "TIMER TEST: ALL PASSED" "UART TEST: ALL PASSED" "SPI TEST: ALL PASSED" "MINI SOC: ALL TESTS PASSED")
+declare -a TEST_NAMES=("GPIO" "RAM" "Timer" "Interrupt Controller" "Byte Enable" "UART" "SPI" "Full Mini SoC")
+declare -a TEST_TOPS=("gpio_tb" "ram_tb" "timer_tb" "irq_controller_tb" "byte_enable_tb" "uart_tb" "spi_tb" "mini_soc_tb")
+declare -a TEST_MARKERS=("GPIO TEST: ALL PASSED" "RAM TEST: ALL PASSED" "TIMER TEST: ALL PASSED" "IRQ TEST: ALL PASSED" "BYTE ENABLE TEST: ALL PASSED" "UART TEST: ALL PASSED" "SPI TEST: ALL PASSED" "MINI SOC: ALL TESTS PASSED")
 
 CONSOLIDATED_REPORT="$OUTPUT_DIR/results.txt"
 {
@@ -113,9 +113,11 @@ run_test() {
 run_test "GPIO" "gpio_tb" "GPIO TEST: ALL PASSED" "$ROOT_DIR/rtl/gpio.v" "testbench/gpio_tb.v"
 run_test "RAM" "ram_tb" "RAM TEST: ALL PASSED" "$ROOT_DIR/rtl/ram.v" "testbench/ram_tb.v"
 run_test "Timer" "timer_tb" "TIMER TEST: ALL PASSED" "$ROOT_DIR/rtl/timer.v" "testbench/timer_tb.v"
+run_test "Interrupt Controller" "irq_controller_tb" "IRQ TEST: ALL PASSED" "$ROOT_DIR/rtl/irq_controller.v" "testbench/irq_controller_tb.v"
+run_test "Byte Enable" "byte_enable_tb" "BYTE ENABLE TEST: ALL PASSED" "$ROOT_DIR/rtl/mini_soc.v $ROOT_DIR/rtl/mini_soc_bus.v $ROOT_DIR/rtl/ram.v $ROOT_DIR/rtl/gpio.v $ROOT_DIR/rtl/timer.v $ROOT_DIR/rtl/uart.v $ROOT_DIR/rtl/spi.v $ROOT_DIR/rtl/irq_controller.v" "testbench/byte_enable_tb.v"
 run_test "UART" "uart_tb" "UART TEST: ALL PASSED" "$ROOT_DIR/rtl/uart.v" "testbench/uart_tb.v"
 run_test "SPI" "spi_tb" "SPI TEST: ALL PASSED" "$ROOT_DIR/rtl/spi.v" "testbench/spi_tb.v"
-run_test "Full Mini SoC" "mini_soc_tb" "MINI SOC: ALL TESTS PASSED" "$ROOT_DIR/rtl/mini_soc.v $ROOT_DIR/rtl/ram.v $ROOT_DIR/rtl/gpio.v $ROOT_DIR/rtl/timer.v $ROOT_DIR/rtl/uart.v $ROOT_DIR/rtl/spi.v" "testbench/mini_soc_tb.v"
+run_test "Full Mini SoC" "mini_soc_tb" "MINI SOC: ALL TESTS PASSED" "$ROOT_DIR/rtl/mini_soc.v $ROOT_DIR/rtl/mini_soc_bus.v $ROOT_DIR/rtl/ram.v $ROOT_DIR/rtl/gpio.v $ROOT_DIR/rtl/timer.v $ROOT_DIR/rtl/uart.v $ROOT_DIR/rtl/spi.v $ROOT_DIR/rtl/irq_controller.v" "testbench/mini_soc_tb.v"
 
 if [[ $FAILURES -ne 0 ]]; then
     echo "LINUX REGRESSION FAILED: $FAILURES suite(s)"

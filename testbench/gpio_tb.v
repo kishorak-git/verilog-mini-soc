@@ -7,6 +7,7 @@ module gpio_tb;
     reg [11:0] offset;
     reg we;
     reg [31:0] wdata;
+    reg [3:0] be;
     reg [31:0] pin_in;
     wire [31:0] pin_out;
     wire [31:0] rdata;
@@ -21,6 +22,7 @@ module gpio_tb;
         .offset(offset),
         .we(we),
         .wdata(wdata),
+        .be(be),
         .pin_in(pin_in),
         .pin_out(pin_out),
         .rdata(rdata)
@@ -51,6 +53,7 @@ module gpio_tb;
         offset = 0;
         we = 0;
         wdata = 0;
+        be = 4'b1111;
         pin_in = 0;
         checks = 0;
         errors = 0;
