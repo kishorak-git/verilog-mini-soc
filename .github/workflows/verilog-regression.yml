@@ -51,22 +51,90 @@ jobs:
           Write-Host "iverilog: $($iverilogCommand.Source)"
           Write-Host "vvp:      $($vvpCommand.Source)"
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Compile top-level Mini SoC
         shell: powershell
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\compile_soc.ps1
           exit $LASTEXITCODE
 
-      - name: Run complete automated regression
+      - name: Run complete CPU, SoC, and legacy regression
         shell: powershell
         run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_all_tests.ps1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_cpu_regression.ps1
           exit $LASTEXITCODE
 
-      - name: Upload simulation report
+      - name: Install Yosys from pinned OSS CAD Suite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          $SuiteVersion = "2026-11-30"
+          $ArchiveName = "oss-cad-suite-windows-x64-20261130.tgz"
+          $ArchivePath = Join-Path $env:RUNNER_TEMP $ArchiveName
+          $ArchiveUrl = "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/$SuiteVersion/$ArchiveName"
+          $ExpectedSha256 = "bd9f6cf62581eb18e7e68da9b55ecfbfb0dc1dcb648b41d98120fccbac1af8a2"
+
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Invoke-WebRequest -Uri $ArchiveUrl -OutFile $ArchivePath -UseBasicParsing
+          $ActualSha256 = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($ActualSha256 -ne $ExpectedSha256) {
+            throw "OSS CAD Suite checksum mismatch: expected $ExpectedSha256, got $ActualSha256"
+          }
+
+          & tar.exe -xzf $ArchivePath -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+          $SuiteRoot = Join-Path $env:RUNNER_TEMP "oss-cad-suite"
+          $YosysPath = Join-Path $SuiteRoot "bin\yosys.exe"
+          $EnvironmentScript = Join-Path $SuiteRoot "environment.ps1"
+          if (-not (Test-Path $YosysPath) -or -not (Test-Path $EnvironmentScript)) {
+            throw "OSS CAD Suite extraction did not provide the expected Windows Yosys files"
+          }
+          (Join-Path $SuiteRoot "bin") | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Write-Host "Installed checksum-verified OSS CAD Suite $SuiteVersion"
+
+      - name: Verify Yosys and synthesize both SoC hierarchies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          . (Join-Path $env:RUNNER_TEMP "oss-cad-suite\environment.ps1")
+          $YosysCommand = Get-Command "yosys.exe" -ErrorAction Stop
+          $YosysVersion = (& $YosysCommand.Source -V 2>&1 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $YosysVersion) {
+            throw "Unable to verify the installed Yosys version"
+          }
+          Write-Host "Yosys: $YosysVersion"
+
+          & $YosysCommand.Source -s .\scripts\synth.ys
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload Yosys synthesis reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mini-soc-verification-results
-          path: simulation/results.txt
+          name: windows-yosys-synthesis-results
+          path: |
+            simulation/synthesis/*.txt
+            simulation/synthesis/*.json
+          if-no-files-found: warn
+
+      - name: Upload simulation logs and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-verification-results
+          path: |
+            simulation/results.txt
+            simulation/*_results.txt
+            simulation/rv32i_regression/*.log
+            simulation/rv32i_regression/*.txt
           if-no-files-found: warn

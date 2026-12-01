@@ -40,14 +40,13 @@ when intentionally changing a program image.
 
 The integrated CPU regression runs the six module-level RV32I tests, the core
 test, the CPU/SoC integration test, the five-program end-to-end test, and the
-eight-suite Stage 1–3 regression. Assembly verification/regeneration runs
+eight-suite Stage 1–3 regression. Assembly image consistency verification runs
 before simulation. It stops with a nonzero exit code on build, test, or
 reported-error failures and writes its own detailed logs and summary under
 `simulation\rv32i_regression\`.
 
 Latest completed run: **17 suites, 710 checks, 0 errors**. The assembler
-verified and regenerated five matching images containing 145 instruction
-words in total.
+verified five matching images containing 145 instruction words in total.
 
 | Suite | Checks | Errors |
 |---|---:|---:|
@@ -176,7 +175,17 @@ backend, and peripherals for the CPU top.
 
 ### Linux
 
-With Icarus Verilog installed:
+With Icarus Verilog, Python 3, and Yosys installed:
+
+```bash
+bash scripts/run_cpu_regression.sh
+yosys -s scripts/synth.ys
+```
+
+The complete Linux regression verifies the software images, runs all RV32I
+unit/core/SoC tests, and invokes the legacy Stage 1–3 runner. It writes the
+summary and CPU suite logs under `simulation/rv32i_regression/`. The legacy-only
+runner remains available:
 
 ```bash
 bash scripts/run_all.sh
@@ -184,10 +193,17 @@ bash scripts/run_all.sh
 
 ## Continuous integration
 
-The repository contains two GitHub Actions workflows:
+The repository contains two GitHub Actions workflows. Both enforce 17 suites,
+710 checks, and zero errors, and synthesize the `mini_soc` and `mini_soc_cpu`
+hierarchies with Yosys:
 
 - [Windows Icarus Verilog regression](../.github/workflows/verilog-regression.yml)
 - [Linux simulation and synthesis](../.github/workflows/ci.yml)
+
+Windows downloads the pinned Windows OSS CAD Suite archive and verifies its
+SHA-256 before use. Linux installs Icarus Verilog and Yosys from Ubuntu
+packages. Both workflows print/verify the Yosys version and upload simulation
+and synthesis artifacts separately.
 
 The recorded successful runs supplied for the legacy verification milestone:
 
