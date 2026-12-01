@@ -214,4 +214,8 @@ module cpu_soc_tb;
         $display("ERRORS: %0d", errors + 1);
         $finish;
     end
+    initial begin
+        $dumpfile("simulation/waves/cpu_soc_tb.vcd");
+        $dumpvars(0, cpu_soc_tb);
+    end
 endmodule
