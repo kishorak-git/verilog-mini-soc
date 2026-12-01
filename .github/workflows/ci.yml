@@ -19,6 +19,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install Icarus Verilog and Yosys
         run: |
           sudo apt-get update
@@ -26,15 +31,15 @@ jobs:
 
       - name: Confirm tool versions
         run: |
+          python3 --version
           iverilog -V
           vvp -V
           yosys -V
 
-      - name: Run Linux regression
-        run: bash scripts/run_all.sh
+      - name: Run complete CPU, SoC, and legacy regression
+        run: bash scripts/run_cpu_regression.sh
 
       - name: Run Yosys synthesis
-        if: always()
         run: |
           mkdir -p simulation/synthesis
           yosys -s scripts/synth.ys
@@ -44,8 +49,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yosys-synthesis-results
-          path: simulation/synthesis/
-          if-no-files-found: warn
+          path: |
+            simulation/synthesis/*.txt
+            simulation/synthesis/*.json
+          if-no-files-found: error
 
       - name: Upload simulation logs
         if: always()
@@ -53,6 +60,8 @@ jobs:
         with:
           name: linux-verification-results
           path: |
-            simulation/*_linux_results.txt
             simulation/results.txt
-          if-no-files-found: warn
+            simulation/*_linux_results.txt
+            simulation/rv32i_regression/*.log
+            simulation/rv32i_regression/*.txt
+          if-no-files-found: error
