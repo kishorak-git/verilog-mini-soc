@@ -221,3 +221,7 @@ data shifts on MOSI and MISO.
 Memory-mapped bus activity showing address, read/write controls, write data,
 and read data. VCD files are generated under `simulation/waves/` and can be
 viewed with GTKWave.
+
+![RV32I CPU running a program](docs/waveforms/cpu_program_run.png)
+
+RV32I core running the arithmetic demo program: the PC steps by 4 each clock, and each instruction's destination register and write-back value match the expected results (for example ADDI x1, x0, 12 writes 0xC, and ADD x3, x1, x2 writes 7).
