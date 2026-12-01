@@ -2,7 +2,10 @@
 
 ## Scope
 
-This is a behavioral, simulation-based 32-bit Mini SoC with both a legacy external-bus top and an optional single-cycle RV32I CPU top. It is not a physical hardware validation claim.
+This is a behavioral, simulation-only 32-bit Mini SoC with both a legacy
+external-bus top and an optional single-cycle RV32I CPU top. No FPGA or other
+physical hardware validation has been performed. Generic Yosys cell counts
+are synthesis statistics, not FPGA resource-utilization figures.
 
 ## Top-level architecture
 
@@ -73,17 +76,21 @@ instruction/data cache.
 | Zicsr subset | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI |
 
 This is an implemented instruction subset, not a claim of full ISA or privileged
-specification compliance. The decoder validates the relevant funct fields for
-the listed arithmetic, branch, load, store, jump, and system encodings;
-unsupported encodings trap as illegal instructions. FENCE has no separate
-ordering mechanism because this implementation has no cache or pipeline; the
-decoder does not validate FENCE's reserved `rs1` and `rd` fields. FENCE.I is
-not implemented.
+specification compliance. The subset is exercised by the project's own tests;
+those results are not official RISC-V architectural-compliance results. The
+decoder validates the relevant funct fields for the listed arithmetic,
+branch, load, store, jump, and system encodings; unsupported encodings trap as
+illegal instructions. FENCE has no separate ordering mechanism because this
+implementation has no cache or pipeline; the decoder does not validate FENCE's
+reserved `rs1` and `rd` fields. FENCE.I is not implemented.
 
-Unsupported features include RV32M, RV32A, Zifencei, compressed (C), floating-point,
-user mode, debug mode, machine software/timer interrupts, and other privileged
-instructions or CSRs not listed below. No instruction retirement or performance
-counter CSRs are implemented.
+Unsupported features include RV32M, RV32A, Zifencei, compressed (C),
+floating-point, machine software/timer interrupts, and SYSTEM instructions or
+CSRs not listed below. The implemented CSR/trap subset is machine-mode only:
+there is no user/supervisor privilege-mode state or privilege-mode transition
+support. `mstatus.MPP` reads as machine mode (`11`), but it is a fixed value,
+not a mode register. No instruction-retirement or performance-counter CSRs
+are implemented.
 
 ### Instruction memory
 

@@ -13,9 +13,25 @@ Mini SoC implemented in Verilog. It includes a separate instruction memory, a
 CPU-to-SoC data-bus adapter, and a shared byte-enabled peripheral bus. The
 legacy external-bus `mini_soc` top remains available alongside `mini_soc_cpu`.
 
-The project is verified with Icarus Verilog and Yosys generic synthesis. These
-results are not FPGA board validation, timing closure, or hardware performance
-claims.
+The project is verified by simulation with Icarus Verilog and generic Yosys
+synthesis. It has not been validated on an FPGA or other physical hardware.
+Generic Yosys cell counts are not FPGA resource-utilization figures, and no
+timing or hardware-performance claims are made.
+
+## Features
+
+- Legacy external-bus `mini_soc` and CPU-driven `mini_soc_cpu` top levels.
+- A single-cycle RV32I instruction subset, separate instruction memory, and
+  CPU-to-SoC adapter with upper-address and alignment fault detection.
+- Shared byte-enabled bus and 4 KiB RAM, plus memory-mapped GPIO, Timer, UART,
+  SPI, and interrupt controller.
+- UART no-parity, even-parity, and odd-parity operation with framing/parity
+  error status and interrupt events.
+- SPI master support for Modes 0–3.
+- Sticky GPIO, Timer, UART, and SPI interrupt events; per-source/global
+  enables and fixed GPIO > Timer > UART > SPI priority.
+- Five assembly demos and a local assembler; complete Windows and Linux
+  regression workflows and generic Yosys synthesis.
 
 ## Architecture
 
@@ -40,7 +56,7 @@ hexadecimal instruction per line.
 
 ### CPU and instruction scope
 
-The CPU implements the RV32I base integer instruction set used by this design:
+The single-cycle core implements this RV32I integer instruction subset:
 
 - LUI, AUIPC, JAL, JALR.
 - BEQ, BNE, BLT, BGE, BLTU, BGEU.
@@ -55,11 +71,15 @@ immediate CSR read/write/set/clear instructions, synchronous traps, and machine
 external interrupts. The interrupt controller supplies GPIO, Timer, UART, and
 SPI event sources with fixed priority.
 
-This is not a claim of support for every optional RISC-V extension or the full
-privileged architecture. RV32M, RV32A, Zifencei, compressed instructions,
-floating-point, user mode, debug mode, and machine software/timer interrupts
-are not implemented. See [docs/architecture.md](docs/architecture.md) for the
-implemented subset and trap details.
+This is not a claim of full RISC-V ISA or privileged-architecture compliance.
+The implemented subset is exercised by this project's own regression suite;
+no official architectural-compliance result is claimed.
+FENCE.I, RV32M, RV32A, compressed instructions, floating-point, and other
+unsupported SYSTEM/CSR encodings are not implemented. The core has machine-mode
+CSR/trap behavior only; it has no user/supervisor privilege-mode state or
+transitions. Only machine external interrupts are implemented. See
+[docs/architecture.md](docs/architecture.md) for the exact decoder, CSR, and
+trap behavior.
 
 ## Software demonstrations and assembler
 
@@ -88,14 +108,35 @@ Use `--update` only when intentionally changing a program image.
 
 ## Verification
 
-The latest recorded complete regression result is **17 suites, 710 reported
-checks, 0 errors**. It includes the eight-suite Stage 1–3 legacy regression
-baseline (**405 checks, 0 errors**), six RV32I module tests, the core test,
-CPU/SoC integration, and execution of all five programs on the CPU SoC.
+The latest complete local run reported **17 suites, 710 checks, 0 errors**:
+nine CPU/SoC suites (**305 checks**) and the eight-suite Stage 1–3 regression
+(**405 checks**).
+
+| Suite | Checks | Errors |
+|---|---:|---:|
+| Register file | 12 | 0 |
+| ALU | 17 | 0 |
+| Immediate generator | 15 | 0 |
+| Instruction decoder | 58 | 0 |
+| Machine CSRs | 60 | 0 |
+| Instruction memory | 9 | 0 |
+| RV32I core | 58 | 0 |
+| CPU/SoC integration | 33 | 0 |
+| Five software programs on CPU/SoC | 43 | 0 |
+| GPIO | 3 | 0 |
+| RAM | 4 | 0 |
+| Timer | 3 | 0 |
+| Interrupt Controller | 40 | 0 |
+| Byte Enable | 42 | 0 |
+| UART | 38 | 0 |
+| SPI | 140 | 0 |
+| Full Mini SoC | 135 | 0 |
+| **Total** | **710** | **0** |
 
 These are simulation results. They do not establish formal correctness,
-physical FPGA functionality, timing closure, or compatibility with a specific
-board.
+RISC-V architectural compliance, physical FPGA functionality, timing closure,
+or compatibility with a specific board. Generic Yosys cell counts must not be
+interpreted as FPGA LUT/flip-flop or other device resource figures.
 
 ### Windows PowerShell
 

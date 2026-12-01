@@ -38,15 +38,17 @@ rewriting any image. `--regenerate` verifies every existing image against its
 source before rewriting canonical output; `--update` is the explicit opt-in
 when intentionally changing a program image.
 
-The integrated CPU regression runs the six module-level RV32I tests, the core
-test, the CPU/SoC integration test, the five-program end-to-end test, and the
-eight-suite Stage 1–3 regression. Assembly image consistency verification runs
-before simulation. It stops with a nonzero exit code on build, test, or
-reported-error failures and writes its own detailed logs and summary under
-`simulation\rv32i_regression\`.
+The integrated CPU regression runs six module-level RV32I tests, the core
+test, the CPU/SoC integration test, the five-program end-to-end test, and all
+eight Stage 1–3 suites. Assembly image consistency verification runs before
+simulation. The runner validates each suite's success marker, expected check
+count, error count, and exit status; it also enforces the overall suite/check
+totals. It stops with a nonzero exit code on build, test, or reported-error
+failures and writes logs and a summary under `simulation\rv32i_regression\`.
 
-Latest completed run: **17 suites, 710 checks, 0 errors**. The assembler
-verified five matching images containing 145 instruction words in total.
+Latest Windows run: **17 suites, 710 checks, 0 errors**. The assembler
+verified five matching images containing 145 instruction words. Nine CPU/SoC
+suites account for 305 checks; the eight Stage 1–3 suites account for 405.
 
 | Suite | Checks | Errors |
 |---|---:|---:|
@@ -59,8 +61,19 @@ verified five matching images containing 145 instruction words in total.
 | RV32I core | 58 | 0 |
 | CPU/SoC integration | 33 | 0 |
 | Five software programs on CPU/SoC | 43 | 0 |
-| Stage 1–3 peripheral/SoC regression | 405 | 0 |
+| GPIO | 3 | 0 |
+| RAM | 4 | 0 |
+| Timer | 3 | 0 |
+| Interrupt Controller | 40 | 0 |
+| Byte Enable | 42 | 0 |
+| UART | 38 | 0 |
+| SPI | 140 | 0 |
+| Full Mini SoC | 135 | 0 |
 | **Total** | **710** | **0** |
+
+These are project-authored tests of the implemented RV32I subset. They are not
+official RISC-V architectural-compliance results, and no compliance claim is
+made.
 
 ### Windows PowerShell commands
 
@@ -216,6 +229,7 @@ A passing CI run demonstrates that the workflow completed successfully for that 
 
 - The 405-check legacy result is from the local Windows PowerShell regression run; the legacy runner writes its report to `simulation/results.txt`.
 - The 710-check combined result is from `scripts/run_cpu_regression.ps1`; its current suite logs and summary are under `simulation/rv32i_regression/`.
+- The core implements a single-cycle RV32I subset and machine-mode CSR/trap behavior only; it has no user/supervisor privilege-mode state. See [the architecture document](architecture.md) for the exact decoded instruction and CSR lists.
 - Icarus reports a non-fatal `$readmemh` warning when a short program image initializes fewer than the 1024 instruction-memory words; the unused words were initialized to NOP before loading.
 - CI workflow status links above are historical run records and are not evidence for the current RV32I or CPU/SoC changes.
 - These tests do not establish formal correctness, complete protocol compliance, FPGA timing closure, or successful operation on physical hardware.
