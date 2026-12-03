@@ -676,4 +676,8 @@ module rv32i_core_tb;
             $display("CORE TEST: FAILED");
         $finish;
     end
+    initial begin
+        $dumpfile("simulation/waves/rv32i_core_tb.vcd");
+        $dumpvars(0, rv32i_core_tb);
+    end
 endmodule
